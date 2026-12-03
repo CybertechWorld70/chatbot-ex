@@ -32,6 +32,8 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
    ```
 
    Optionally set `GROQ_MODEL` to a model available to your Groq account. The default is `openai/gpt-oss-20b`.
+   Shopify settings are optional until you enable order lookup; see
+   [Connect Shopify order lookup](#connect-shopify-order-lookup).
 
 3. Apply the database schema:
 
@@ -66,7 +68,41 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
 ## Safety and integration notes
 
 - Keep `GROQ_API_KEY`, `CLERK_SECRET_KEY`, and `DATABASE_URL` in `.env.local` or your deployment provider's server-side environment settings. Never commit them or expose them in a `NEXT_PUBLIC_` variable; Clerk's publishable key is designed to be public. Use your own linked Clerk application keys for production, not accountless development keys.
-- The assistant has no access to customer records, order systems, product catalogs, or company policies. Connect trusted data sources and define real support policies before using it with customers.
-- Chat history is saved to PostgreSQL and tied to the signed-in Clerk account. Existing browser-only conversations are associated with the account at sign-in. Add request rate limiting and your organization's privacy and data-retention controls before public production use.
+- Shopify order lookup is read-only and matches the order email against a verified email on the signed-in Clerk account. The app does not accept an email address from chat as proof of order ownership.
+- Chat history, including any order status and tracking details returned by Shopify, is saved to PostgreSQL and tied to the signed-in Clerk account. Authorized support agents can view linked chat context. Existing browser-only conversations are associated with the account at sign-in. Add request rate limiting and your organization's privacy and data-retention controls before public production use.
 - FAQ answers are retrieved from enabled PostgreSQL knowledge entries and cited in chat. The assistant does not invent Northstar policies when no approved answer matches.
 - Support requests, customer/agent replies, statuses, and linked chat context are stored in PostgreSQL. Replies are available in the in-app ticket pages; email notifications and external ticketing integrations are not configured.
+
+## Connect Shopify order lookup
+
+The chat can look up an order's fulfillment status, estimated delivery date,
+and available tracking information. To enable it:
+
+1. Create a Shopify app in the [Shopify Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard),
+   add the `read_orders` Admin API scope, release the app version, and install
+   it on your store.
+2. This implementation uses Shopify's client-credentials grant, which works
+   when the app and store belong to the same Shopify organization. If they
+   don't, the app needs a different Shopify OAuth flow.
+3. Configure access to the order email field as protected customer data. Order
+   lookup needs this field to verify ownership against the signed-in user's
+   verified Clerk email.
+4. Add the store subdomain and app credentials to `.env.local`:
+
+   ```dotenv
+   SHOPIFY_SHOP=your-store-subdomain
+   SHOPIFY_CLIENT_ID=your-app-client-id
+   SHOPIFY_CLIENT_SECRET=your-app-client-secret
+   SHOPIFY_API_VERSION=2026-10
+   ```
+
+   Keep the client secret server-side. The app exchanges it for a short-lived
+   Shopify token and refreshes that token as needed; don't paste credentials
+   into chat or commit them. Restart the app after updating `.env.local`.
+
+The `read_orders` scope covers orders from the last 60 days by default.
+Looking up older orders requires Shopify's additional `read_all_orders`
+permission, which this integration does not request. See Shopify's
+[access-scope guide](https://shopify.dev/docs/api/usage/access-scopes) and
+[client-credentials guide](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
+for current setup and permission details.

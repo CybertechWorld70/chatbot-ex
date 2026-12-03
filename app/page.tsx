@@ -466,7 +466,7 @@ export default function Home() {
 
         <footer className="page-footer">
           <span>Thoughtful help, whenever you need it.</span>
-          <span>AI assistant · No order systems are connected</span>
+          <span>AI assistant · Shopify lookup when configured</span>
         </footer>
       </section>
     </main>
