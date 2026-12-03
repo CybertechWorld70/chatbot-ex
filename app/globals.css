@@ -273,6 +273,159 @@ a {
   background: #f0f5ff;
 }
 
+.product-page {
+  width: min(1120px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 48px 0;
+}
+
+.product-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 26px;
+}
+
+.product-page-header h1 {
+  margin: 0;
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -0.8px;
+}
+
+.product-page-header > div > p:last-child {
+  margin: 8px 0 0;
+  color: #788493;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.product-header-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.product-panel {
+  padding: 22px;
+  border: 1px solid rgba(224, 229, 235, 0.9);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 30px rgba(34, 54, 80, 0.04);
+}
+
+.product-search-form {
+  display: flex;
+  gap: 10px;
+}
+
+.product-search-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e6eaf0;
+  border-radius: 8px;
+  outline: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.product-search-form input:focus {
+  border-color: #b9cdf3;
+  box-shadow: 0 0 0 3px rgba(40, 113, 232, 0.08);
+}
+
+.product-search-form .ticket-primary-button {
+  min-width: 100px;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid #edf0f3;
+  border-radius: 10px;
+}
+
+.product-card-heading {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.product-card h2 {
+  margin: 0;
+  font-family: "Manrope", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.product-availability {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #fff2df;
+  color: #99621c;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.product-availability--available {
+  background: #e8f6ef;
+  color: #28774e;
+}
+
+.product-price {
+  margin: 12px 0 0;
+  color: #263345;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.product-variants {
+  margin: 8px 0 0;
+  color: #788493;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.product-view-link {
+  margin-top: auto;
+  padding-top: 16px;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.product-view-link:hover {
+  color: var(--blue-deep);
+}
+
+.product-empty {
+  margin: 16px 0 0;
+  color: #788493;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .conversation {
   display: flex;
   flex: 1;
@@ -1319,7 +1472,8 @@ a {
 
   .knowledge-page,
   .knowledge-access-page,
-  .ticket-page {
+  .ticket-page,
+  .product-page {
     width: calc(100% - 28px);
     padding: 28px 0;
   }
@@ -1329,6 +1483,10 @@ a {
   }
 
   .ticket-page-header {
+    align-items: flex-start;
+  }
+
+  .product-page-header {
     align-items: flex-start;
   }
 
@@ -1352,6 +1510,19 @@ a {
 
   .ticket-panel {
     padding: 16px;
+  }
+
+  .product-panel {
+    padding: 16px;
+  }
+
+  .product-search-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .product-search-form .ticket-primary-button {
+    align-self: flex-start;
   }
 }
 

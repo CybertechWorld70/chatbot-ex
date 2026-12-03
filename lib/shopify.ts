@@ -15,15 +15,6 @@ type ShopifyOrder = {
   }>;
 };
 
-type ShopifyGraphQLResponse = {
-  data?: {
-    orders?: {
-      nodes?: ShopifyOrder[];
-    };
-  };
-  errors?: unknown[];
-};
-
 type ShopifyTokenResponse = {
   access_token?: unknown;
   expires_in?: unknown;
@@ -33,6 +24,9 @@ type ShopifyTokenResponse = {
 type ShopifyTokenCache = {
   accessToken: string;
   expiresAt: number;
+  scopes: string[];
+  shop: string;
+  clientId: string;
 };
 
 type ShopifyGlobal = typeof globalThis & {
@@ -45,6 +39,33 @@ type ShopifyConfig = {
   clientId: string;
   clientSecret: string;
   apiVersion: string;
+};
+
+export type ShopifyProduct = {
+  title: string;
+  onlineStoreUrl: string;
+  priceRangeV2: {
+    minVariantPrice: { amount: string; currencyCode: string };
+    maxVariantPrice: { amount: string; currencyCode: string };
+  };
+  variants: {
+    pageInfo: { hasNextPage: boolean };
+    nodes: Array<{
+      title: string;
+      price: string;
+      availableForSale: boolean;
+    }>;
+  };
+};
+
+type ShopifyProductResponseNode = Omit<ShopifyProduct, "onlineStoreUrl"> & {
+  onlineStoreUrl: string | null;
+};
+
+type ShopifyProductResponse = {
+  products?: {
+    nodes?: ShopifyProductResponseNode[];
+  };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -157,12 +178,15 @@ async function requestShopifyToken(config: ShopifyConfig) {
     throw new ShopifyIntegrationError("token");
   }
   const result = parsed as ShopifyTokenResponse;
+  const grantedScopes =
+    typeof result.scope === "string"
+      ? result.scope.split(/[,\s]+/).filter(Boolean)
+      : [];
   if (
     typeof result.access_token !== "string" ||
     typeof result.expires_in !== "number" ||
     result.expires_in <= 0 ||
-    typeof result.scope !== "string" ||
-    !result.scope.split(",").map((scope) => scope.trim()).includes("read_orders")
+    grantedScopes.length === 0
   ) {
     throw new ShopifyIntegrationError("token");
   }
@@ -170,13 +194,25 @@ async function requestShopifyToken(config: ShopifyConfig) {
   shopifyGlobal.northstarShopifyTokenCache = {
     accessToken: result.access_token,
     expiresAt: Date.now() + result.expires_in * 1000,
+    scopes: grantedScopes,
+    shop: config.shop,
+    clientId: config.clientId,
   };
   return result.access_token;
 }
 
-async function getShopifyAccessToken(config: ShopifyConfig) {
+async function getShopifyAccessToken(
+  config: ShopifyConfig,
+  requiredScope: "read_orders" | "read_products",
+) {
   const cached = shopifyGlobal.northstarShopifyTokenCache;
-  if (cached && Date.now() < cached.expiresAt - 60_000) {
+  if (
+    cached &&
+    Date.now() < cached.expiresAt - 60_000 &&
+    cached.shop === config.shop &&
+    cached.clientId === config.clientId &&
+    cached.scopes.includes(requiredScope)
+  ) {
     return cached.accessToken;
   }
   if (shopifyGlobal.northstarShopifyTokenRequest) {
@@ -186,7 +222,17 @@ async function getShopifyAccessToken(config: ShopifyConfig) {
   const tokenRequest = requestShopifyToken(config);
   shopifyGlobal.northstarShopifyTokenRequest = tokenRequest;
   try {
-    return await tokenRequest;
+    const token = await tokenRequest;
+    const refreshedCache = shopifyGlobal.northstarShopifyTokenCache;
+    if (
+      !refreshedCache ||
+      refreshedCache.shop !== config.shop ||
+      refreshedCache.clientId !== config.clientId ||
+      !refreshedCache.scopes.includes(requiredScope)
+    ) {
+      throw new ShopifyIntegrationError("token");
+    }
+    return token;
   } finally {
     if (shopifyGlobal.northstarShopifyTokenRequest === tokenRequest) {
       delete shopifyGlobal.northstarShopifyTokenRequest;
@@ -236,8 +282,13 @@ export function getShopifyOrderLookupIntent(
     : { kind: "ask_for_order_number" };
 }
 
-async function fetchOrders(config: ShopifyConfig, orderName: string) {
-  const accessToken = await getShopifyAccessToken(config);
+async function executeShopifyGraphQL<TData>(
+  config: ShopifyConfig,
+  requiredScope: "read_orders" | "read_products",
+  query: string,
+  variables: Record<string, string>,
+) {
+  const accessToken = await getShopifyAccessToken(config, requiredScope);
   let response: Response;
   try {
     response = await fetch(
@@ -249,25 +300,8 @@ async function fetchOrders(config: ShopifyConfig, orderName: string) {
           "X-Shopify-Access-Token": accessToken,
         },
         body: JSON.stringify({
-          query: `query OrderLookup($query: String!) {
-            orders(first: 10, query: $query) {
-              nodes {
-                name
-                email
-                createdAt
-                displayFulfillmentStatus
-                fulfillments(first: 5) {
-                  estimatedDeliveryAt
-                  trackingInfo {
-                    company
-                    number
-                    url
-                  }
-                }
-              }
-            }
-          }`,
-          variables: { query: `name:${orderName}` },
+          query,
+          variables,
         }),
         signal: AbortSignal.timeout(10_000),
         cache: "no-store",
@@ -291,14 +325,48 @@ async function fetchOrders(config: ShopifyConfig, orderName: string) {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ShopifyIntegrationError("response");
   }
-  const result = parsed as ShopifyGraphQLResponse;
-  const orders = result.data?.orders?.nodes;
+  const result = parsed as {
+    data?: unknown;
+    errors?: unknown;
+  };
   if (
     (result.errors !== undefined &&
       (!Array.isArray(result.errors) || result.errors.length > 0)) ||
-    !Array.isArray(orders) ||
-    !orders.every(isShopifyOrder)
+    !isRecord(result.data)
   ) {
+    throw new ShopifyIntegrationError("response");
+  }
+  return result.data as TData;
+}
+
+async function fetchOrders(config: ShopifyConfig, orderName: string) {
+  const data = await executeShopifyGraphQL<{
+    orders?: { nodes?: unknown[] };
+  }>(
+    config,
+    "read_orders",
+    `query OrderLookup($query: String!) {
+      orders(first: 10, query: $query) {
+        nodes {
+          name
+          email
+          createdAt
+          displayFulfillmentStatus
+          fulfillments(first: 5) {
+            estimatedDeliveryAt
+            trackingInfo {
+              company
+              number
+              url
+            }
+          }
+        }
+      }
+    }`,
+    { query: `name:${orderName}` },
+  );
+  const orders = data.orders?.nodes;
+  if (!Array.isArray(orders) || !orders.every(isShopifyOrder)) {
     throw new ShopifyIntegrationError("response");
   }
   return orders;
@@ -323,6 +391,213 @@ export async function lookupShopifyOrder(
         normalizedEmails.has(order.email.trim().toLowerCase()),
     ) ?? null
   );
+}
+
+const productSearchStopWords = new Set([
+  "a",
+  "about",
+  "an",
+  "and",
+  "are",
+  "available",
+  "availability",
+  "below",
+  "can",
+  "catalog",
+  "choose",
+  "do",
+  "for",
+  "find",
+  "have",
+  "help",
+  "i",
+  "in",
+  "is",
+  "looking",
+  "me",
+  "of",
+  "on",
+  "please",
+  "product",
+  "products",
+  "recommend",
+  "search",
+  "sell",
+  "show",
+  "stock",
+  "size",
+  "suggest",
+  "the",
+  "than",
+  "to",
+  "under",
+  "want",
+  "what",
+  "with",
+  "over",
+  "less",
+  "more",
+  "above",
+  "you",
+]);
+
+export function createShopifyProductSearchQuery(input: string) {
+  const searchText = input
+    .replace(
+      /\b(?:under|below|less than|over|above|more than)\s*\$?\s*\d{1,6}(?:\.\d{1,2})?\b/gi,
+      " ",
+    )
+    .replace(/\$?\d{1,6}(?:\.\d{1,2})?\b/g, " ");
+  const words = searchText.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
+  const terms = [...new Set(words)].filter(
+    (word) => word.length > 1 && !productSearchStopWords.has(word),
+  );
+  if (terms.length === 0) return null;
+
+  const priceLimitMatch = input.match(
+    /\b(?:under|below|less than)\s*\$?\s*(\d{1,6}(?:\.\d{1,2})?)/i,
+  );
+  const minimumPriceMatch = input.match(
+    /\b(?:over|above|more than)\s*\$?\s*(\d{1,6}(?:\.\d{1,2})?)/i,
+  );
+  const priceFilter = priceLimitMatch
+    ? ` price:<=${Number(priceLimitMatch[1])}`
+    : minimumPriceMatch
+      ? ` price:>=${Number(minimumPriceMatch[1])}`
+      : "";
+
+  return [
+    "status:active",
+    "published_status:published",
+    ...terms.slice(0, 5).map((term) => `title:${term}`),
+  ].join(" ") + priceFilter;
+}
+
+export function isShopifyProductSearchRequest(message: string) {
+  return /\b(?:product|products|catalog|in stock|available|sell|recommend|suggest|looking for|shop for|buy|find me|do you have|show me)\b/i.test(
+    message,
+  );
+}
+
+export function formatShopifyProductReply(products: ShopifyProduct[]) {
+  if (products.length === 0) {
+    return "I couldn't find published products matching that description. Try a different name or category, or contact Northstar Support.";
+  }
+
+  const productDetails = products.map((product) => {
+    const minAmount = Number(product.priceRangeV2.minVariantPrice.amount);
+    const maxAmount = Number(product.priceRangeV2.maxVariantPrice.amount);
+    const currency = product.priceRangeV2.minVariantPrice.currencyCode;
+    const price =
+      Number.isFinite(minAmount) && Number.isFinite(maxAmount)
+        ? minAmount === maxAmount
+          ? `${minAmount.toFixed(2)} ${currency}`
+          : `${minAmount.toFixed(2)}-${maxAmount.toFixed(2)} ${currency}`
+        : "Price listed in store";
+    const availableVariants = product.variants.nodes.filter(
+      (variant) => variant.availableForSale,
+    );
+    const availability = availableVariants.length
+      ? "available to purchase"
+      : product.variants.pageInfo.hasNextPage
+        ? "check the store for current availability"
+        : "currently unavailable";
+    return `${product.title} — ${price}; ${availability}. ${product.onlineStoreUrl}`;
+  });
+  return `Here are matching products from the store:\n${productDetails.join("\n")}\n\nAvailability and prices can change; confirm them on the product page before ordering.`;
+}
+
+function isShopifyProduct(
+  value: unknown,
+): value is ShopifyProductResponseNode {
+  if (!isRecord(value) || typeof value.title !== "string") return false;
+  if (
+    typeof value.onlineStoreUrl !== "string" &&
+    value.onlineStoreUrl !== null
+  ) {
+    return false;
+  }
+  if (!isRecord(value.priceRangeV2) || !isRecord(value.variants)) return false;
+
+  const minPrice = value.priceRangeV2.minVariantPrice;
+  const maxPrice = value.priceRangeV2.maxVariantPrice;
+  const variants = value.variants.nodes;
+  const pageInfo = value.variants.pageInfo;
+  const isPrice = (price: unknown) =>
+    isRecord(price) &&
+    typeof price.amount === "string" &&
+    typeof price.currencyCode === "string";
+
+  return (
+    isPrice(minPrice) &&
+    isPrice(maxPrice) &&
+    isRecord(pageInfo) &&
+    typeof pageInfo.hasNextPage === "boolean" &&
+    Array.isArray(variants) &&
+    variants.every(
+      (variant) =>
+        isRecord(variant) &&
+        typeof variant.title === "string" &&
+        typeof variant.price === "string" &&
+        typeof variant.availableForSale === "boolean",
+    )
+  );
+}
+
+export async function searchShopifyProducts(searchQuery: string) {
+  const config = getShopifyConfig();
+  const data = await executeShopifyGraphQL<ShopifyProductResponse>(
+    config,
+    "read_products",
+    `query ProductSearch($query: String!) {
+      products(first: 10, query: $query) {
+        nodes {
+          title
+          onlineStoreUrl
+          priceRangeV2 {
+            minVariantPrice {
+              amount
+              currencyCode
+            }
+            maxVariantPrice {
+              amount
+              currencyCode
+            }
+          }
+          variants(first: 100) {
+            nodes {
+              title
+              price
+              availableForSale
+            }
+            pageInfo {
+              hasNextPage
+            }
+          }
+        }
+      }
+    }`,
+    { query: searchQuery },
+  );
+
+  const products = data.products?.nodes;
+  if (!Array.isArray(products) || !products.every(isShopifyProduct)) {
+    throw new ShopifyIntegrationError("response");
+  }
+
+  return products
+    .map((product): ShopifyProduct | null => {
+      if (!product.onlineStoreUrl) return null;
+      try {
+        const url = new URL(product.onlineStoreUrl);
+        if (url.protocol !== "https:") return null;
+        return { ...product, onlineStoreUrl: url.toString() };
+      } catch {
+        return null;
+      }
+    })
+    .filter((product): product is ShopifyProduct => product !== null)
+    .slice(0, 6);
 }
 
 const fulfillmentLabels: Record<string, string> = {

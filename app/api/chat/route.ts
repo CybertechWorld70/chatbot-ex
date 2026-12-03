@@ -7,10 +7,14 @@ import { getConversationOwnerId } from "@/lib/conversation-owner";
 import { getDatabasePool } from "@/lib/db";
 import { searchKnowledgeEntries, type KnowledgeEntry } from "@/lib/knowledge";
 import {
+  createShopifyProductSearchQuery,
+  formatShopifyProductReply,
   formatShopifyOrderReply,
   getShopifyOrderLookupIntent,
   isShopifyConfigured,
+  isShopifyProductSearchRequest,
   lookupShopifyOrder,
+  searchShopifyProducts,
   ShopifyIntegrationError,
 } from "@/lib/shopify";
 
@@ -245,6 +249,53 @@ export async function POST(request: Request) {
     }
 
     return new Response(orderReply, {
+      headers: {
+        "Cache-Control": "no-cache, no-transform",
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  if (isShopifyProductSearchRequest(body.message.trim())) {
+    let productReply: string;
+    const searchQuery = createShopifyProductSearchQuery(body.message.trim());
+
+    if (!isShopifyConfigured()) {
+      productReply =
+        "The Shopify product catalog isn't connected yet. Please contact Northstar Support for product availability.";
+    } else if (!searchQuery) {
+      productReply =
+        "What kind of product are you looking for? A product name, category, color, or style can help me search the store.";
+    } else {
+      try {
+        productReply = formatShopifyProductReply(
+          await searchShopifyProducts(searchQuery),
+        );
+      } catch (error) {
+        console.error(
+          "Shopify product search failed:",
+          error instanceof ShopifyIntegrationError ? error.code : "Unexpected error",
+        );
+        productReply =
+          "I couldn't securely reach the product catalog just now. Please try again later or contact Northstar Support.";
+      }
+    }
+
+    try {
+      await saveAssistantReply(pool, conversationId, productReply);
+    } catch (error) {
+      console.error(
+        "Could not save the Shopify product reply:",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+      return Response.json(
+        { error: "The product response could not be saved. Please try again." },
+        { status: 503 },
+      );
+    }
+
+    return new Response(productReply, {
       headers: {
         "Cache-Control": "no-cache, no-transform",
         "Content-Type": "text/plain; charset=utf-8",

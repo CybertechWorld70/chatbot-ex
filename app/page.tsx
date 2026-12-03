@@ -288,6 +288,9 @@ export default function Home() {
           <span className="topbar-divider" aria-hidden="true" />
           {isLoaded && isSignedIn ? (
             <>
+              <Link className="auth-link" href="/products">
+                Products
+              </Link>
               <Link className="auth-link" href="/support/tickets">
                 My support
               </Link>

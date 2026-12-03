@@ -79,8 +79,10 @@ The chat can look up an order's fulfillment status, estimated delivery date,
 and available tracking information. To enable it:
 
 1. Create a Shopify app in the [Shopify Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard),
-   add the `read_orders` Admin API scope, release the app version, and install
-   it on your store.
+   add the `read_orders` and `read_products` Admin API scopes, release the app
+   version, and install it on your store. If the order lookup app is already
+   installed, release a new version with `read_products` and approve the scope
+   update in the store admin.
 2. This implementation uses Shopify's client-credentials grant, which works
    when the app and store belong to the same Shopify organization. If they
    don't, the app needs a different Shopify OAuth flow.
@@ -106,3 +108,8 @@ permission, which this integration does not request. See Shopify's
 [access-scope guide](https://shopify.dev/docs/api/usage/access-scopes) and
 [client-credentials guide](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
 for current setup and permission details.
+
+The `/products` page and product-search chat requests use `read_products` to
+search active products published to the online store, with current price ranges
+and variant availability. Results link back to the product page; inventory and
+prices can change before checkout.
