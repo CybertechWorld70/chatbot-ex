@@ -4,9 +4,17 @@ import { resolveAccountConversation } from "@/lib/account-conversations";
 import { isKnowledgeAdmin } from "@/lib/knowledge";
 
 export type TicketStatus = "open" | "in_progress" | "resolved";
+export type TicketRequestType = "general" | "return" | "exchange";
 
 export type TicketMessageInput = {
   content: string;
+};
+
+export type SupportTicketInput = {
+  subject: string;
+  message: string;
+  requestType: TicketRequestType;
+  orderName: string | null;
 };
 
 export function isSupportAgent(userId: string) {
@@ -36,11 +44,55 @@ export function isTicketStatus(value: unknown): value is TicketStatus {
   );
 }
 
+export function isTicketRequestType(
+  value: unknown,
+): value is TicketRequestType {
+  return value === "general" || value === "return" || value === "exchange";
+}
+
+export function parseOrderName(value: unknown) {
+  if (typeof value !== "string") return null;
+  const orderName = value.trim().replace(/^#/, "");
+  return /^[a-z0-9][a-z0-9-]{0,79}$/i.test(orderName) ? orderName : null;
+}
+
+export function parseSupportTicketInput(
+  value: unknown,
+): SupportTicketInput | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const fields = value as Record<string, unknown>;
+  const subject = parseTicketSubject(fields.subject);
+  const message = parseTicketMessage({ content: fields.message });
+  const requestType =
+    fields.requestType === undefined ? "general" : fields.requestType;
+
+  if (!subject || !message || !isTicketRequestType(requestType)) return null;
+  if (requestType === "general") {
+    if (fields.orderName !== undefined && fields.orderName !== null) return null;
+    return {
+      subject,
+      message: message.content,
+      requestType,
+      orderName: null,
+    };
+  }
+
+  const orderName = parseOrderName(fields.orderName);
+  if (!orderName) return null;
+  return {
+    subject,
+    message: message.content,
+    requestType,
+    orderName,
+  };
+}
+
 export async function createSupportTicket(
   pool: Pool,
   userId: string,
-  subject: string,
-  initialMessage: string,
+  input: SupportTicketInput,
 ) {
   const client = await pool.connect();
   const ticketId = randomUUID();
@@ -58,15 +110,23 @@ export async function createSupportTicket(
     }
 
     await client.query(
-      `INSERT INTO support_tickets (id, conversation_id, user_id, subject)
-       VALUES ($1, $2, $3, $4)`,
-      [ticketId, conversationId, userId, subject],
+      `INSERT INTO support_tickets
+         (id, conversation_id, user_id, subject, request_type, order_name)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        ticketId,
+        conversationId,
+        userId,
+        input.subject,
+        input.requestType,
+        input.orderName,
+      ],
     );
     await client.query(
       `INSERT INTO support_ticket_messages
          (id, ticket_id, sender_role, sender_user_id, content)
        VALUES ($1, $2, 'customer', $3, $4)`,
-      [randomUUID(), ticketId, userId, initialMessage],
+      [randomUUID(), ticketId, userId, input.message],
     );
     await client.query("COMMIT");
     return ticketId;
@@ -83,6 +143,8 @@ export async function listCustomerTickets(pool: Pool, userId: string) {
     `SELECT
        t.id,
        t.subject,
+       t.request_type AS "requestType",
+       t.order_name AS "orderName",
        t.status,
        t.created_at AS "createdAt",
        t.updated_at AS "updatedAt",

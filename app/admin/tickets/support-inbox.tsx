@@ -8,6 +8,8 @@ type Ticket = {
   id: string;
   userId: string;
   subject: string;
+  requestType: "general" | "return" | "exchange";
+  orderName: string | null;
   status: TicketStatus;
   createdAt: string;
   updatedAt: string;
@@ -223,8 +225,15 @@ export default function SupportInbox() {
                   >
                     <span className="ticket-list-item-top">
                       <strong>{ticket.subject}</strong>
-                      <span className={`ticket-status ticket-status--${ticket.status}`}>
-                        {statusLabel(ticket.status)}
+                      <span className="ticket-list-badges">
+                        {ticket.requestType !== "general" && (
+                          <span className={`ticket-type ticket-type--${ticket.requestType}`}>
+                            {ticket.requestType}
+                          </span>
+                        )}
+                        <span className={`ticket-status ticket-status--${ticket.status}`}>
+                          {statusLabel(ticket.status)}
+                        </span>
                       </span>
                     </span>
                     <span className="ticket-list-preview">{ticket.lastMessage || "No messages"}</span>
@@ -248,11 +257,19 @@ export default function SupportInbox() {
             <>
               <div className="ticket-detail-heading">
                 <div>
+                  {detail.ticket.requestType !== "general" && (
+                    <span className={`ticket-type ticket-type--${detail.ticket.requestType}`}>
+                      {detail.ticket.requestType} request
+                    </span>
+                  )}
                   <span className={`ticket-status ticket-status--${detail.ticket.status}`}>
                     {statusLabel(detail.ticket.status)}
                   </span>
                   <h2>{detail.ticket.subject}</h2>
                   <p>Customer {detail.ticket.userId} · Opened {formatTime(detail.ticket.createdAt)}</p>
+                  {detail.ticket.orderName && (
+                    <p>Shopify order reference: #{detail.ticket.orderName}</p>
+                  )}
                 </div>
                 <label className="ticket-status-control">
                   Status
@@ -282,6 +299,13 @@ export default function SupportInbox() {
                     ))}
                   </div>
                 </details>
+              )}
+
+              {detail.ticket.requestType !== "general" && (
+                <p className="ticket-policy-note">
+                  Manual review only. No return approval, refund, exchange, or
+                  Shopify order change is performed by this app.
+                </p>
               )}
 
               <div className="ticket-thread" aria-live="polite">

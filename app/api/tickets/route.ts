@@ -2,8 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import {
   createSupportTicket,
   listCustomerTickets,
-  parseTicketMessage,
-  parseTicketSubject,
+  parseSupportTicketInput,
 } from "@/lib/tickets";
 import { getDatabasePool } from "@/lib/db";
 
@@ -52,14 +51,12 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const fields = body as Record<string, unknown>;
-  const subject = parseTicketSubject(fields.subject);
-  const message = parseTicketMessage({ content: fields.message });
-  if (!subject || !message) {
+  const input = parseSupportTicketInput(body);
+  if (!input) {
     return Response.json(
       {
         error:
-          "Provide a subject (up to 160 characters) and message (up to 4,000 characters).",
+          "Provide a subject (up to 160 characters) and message (up to 4,000 characters). Return or exchange requests also need a valid order number.",
       },
       { status: 400 },
     );
@@ -69,8 +66,7 @@ export async function POST(request: Request) {
     const ticketId = await createSupportTicket(
       getDatabasePool(),
       userId,
-      subject,
-      message.content,
+      input,
     );
     return Response.json({ ticketId }, { status: 201 });
   } catch (error) {

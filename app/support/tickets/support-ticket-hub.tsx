@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 type Ticket = {
   id: string;
   subject: string;
+  requestType: "general" | "return" | "exchange";
+  orderName: string | null;
   status: "open" | "in_progress" | "resolved";
   createdAt: string;
   updatedAt: string;
@@ -49,6 +51,8 @@ export default function SupportTicketHub() {
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const [requestType, setRequestType] = useState<Ticket["requestType"]>("general");
+  const [orderName, setOrderName] = useState("");
   const [reply, setReply] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -133,11 +137,17 @@ export default function SupportTicketHub() {
         await fetch("/api/tickets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ subject, message }),
+          body: JSON.stringify({
+            subject,
+            message,
+            requestType,
+            orderName: requestType === "general" ? null : orderName,
+          }),
         }),
       );
       setSubject("");
       setMessage("");
+      setOrderName("");
       setDetail(null);
       setSelectedId(result.ticketId);
       setNotice("Your request has been sent to our support team.");
@@ -242,8 +252,15 @@ export default function SupportTicketHub() {
                   >
                     <span className="ticket-list-item-top">
                       <strong>{ticket.subject}</strong>
-                      <span className={`ticket-status ticket-status--${ticket.status}`}>
-                        {statusLabel(ticket.status)}
+                      <span className="ticket-list-badges">
+                        {ticket.requestType !== "general" && (
+                          <span className={`ticket-type ticket-type--${ticket.requestType}`}>
+                            {ticket.requestType}
+                          </span>
+                        )}
+                        <span className={`ticket-status ticket-status--${ticket.status}`}>
+                          {statusLabel(ticket.status)}
+                        </span>
                       </span>
                     </span>
                     <span className="ticket-list-preview">
@@ -269,6 +286,21 @@ export default function SupportTicketHub() {
               </p>
               <form className="ticket-form" onSubmit={createTicket}>
                 <label>
+                  Request type
+                  <select
+                    onChange={(event) => {
+                      const nextType = event.target.value as Ticket["requestType"];
+                      setRequestType(nextType);
+                      if (nextType === "general") setOrderName("");
+                    }}
+                    value={requestType}
+                  >
+                    <option value="general">General support</option>
+                    <option value="return">Request a return</option>
+                    <option value="exchange">Request an exchange</option>
+                  </select>
+                </label>
+                <label>
                   Subject
                   <input
                     maxLength={160}
@@ -277,8 +309,36 @@ export default function SupportTicketHub() {
                     value={subject}
                   />
                 </label>
+                {requestType !== "general" && (
+                  <>
+                    <label>
+                      Shopify order number
+                      <input
+                        autoComplete="off"
+                        maxLength={81}
+                        onChange={(event) => setOrderName(event.target.value)}
+                        placeholder="e.g. #1001"
+                        required
+                        value={orderName}
+                      />
+                    </label>
+                    <div className="ticket-policy-note">
+                      <strong>What happens next?</strong>
+                      <p>
+                        Our team will review your request and contact you here.
+                        This does not automatically approve a return, issue a
+                        refund, or change your order.
+                      </p>
+                      <Link href="/" target="_blank">
+                        Check the approved return policy in chat
+                      </Link>
+                    </div>
+                  </>
+                )}
                 <label>
-                  How can we help?
+                  {requestType === "return" || requestType === "exchange"
+                    ? "Tell us which items and why you’re requesting this"
+                    : "How can we help?"}
                   <textarea
                     maxLength={4000}
                     onChange={(event) => setMessage(event.target.value)}
@@ -302,11 +362,19 @@ export default function SupportTicketHub() {
             <>
               <div className="ticket-detail-heading">
                 <div>
+                  {selectedTicket.requestType !== "general" && (
+                    <span className={`ticket-type ticket-type--${selectedTicket.requestType}`}>
+                      {selectedTicket.requestType} request
+                    </span>
+                  )}
                   <span className={`ticket-status ticket-status--${selectedTicket.status}`}>
                     {statusLabel(selectedTicket.status)}
                   </span>
                   <h2>{selectedTicket.subject}</h2>
                   <p>Opened {formatTime(selectedTicket.createdAt)}</p>
+                  {selectedTicket.orderName && (
+                    <p>Order reference: #{selectedTicket.orderName}</p>
+                  )}
                 </div>
               </div>
               <div className="ticket-thread" aria-live="polite">

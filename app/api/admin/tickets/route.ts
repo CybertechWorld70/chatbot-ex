@@ -22,6 +22,8 @@ export async function GET() {
          t.id,
          t.user_id AS "userId",
          t.subject,
+         t.request_type AS "requestType",
+         t.order_name AS "orderName",
          t.status,
          t.created_at AS "createdAt",
          t.updated_at AS "updatedAt",

@@ -957,6 +957,35 @@ a {
   text-transform: capitalize;
 }
 
+.ticket-type {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #f0ecff;
+  color: #6650a4;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.ticket-type--exchange {
+  background: #eaf5fa;
+  color: #376a80;
+}
+
+.ticket-list-badges {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+}
+
+.ticket-list-badges .ticket-type {
+  margin-right: 0;
+}
+
 .ticket-status--open {
   background: #fff2df;
   color: #99621c;
@@ -1102,6 +1131,7 @@ a {
 
 .ticket-form input,
 .ticket-form textarea,
+.ticket-form select,
 .ticket-reply-form textarea {
   width: 100%;
   padding: 10px 11px;
@@ -1117,6 +1147,7 @@ a {
 
 .ticket-form input:focus,
 .ticket-form textarea:focus,
+.ticket-form select:focus,
 .ticket-reply-form textarea:focus {
   border-color: #b9cdf3;
   box-shadow: 0 0 0 3px rgba(40, 113, 232, 0.08);
@@ -1126,6 +1157,37 @@ a {
 .ticket-reply-form textarea {
   resize: vertical;
   line-height: 1.55;
+}
+
+.ticket-policy-note {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid #e7edf7;
+  border-radius: 8px;
+  background: #f8faff;
+  color: #667283;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.ticket-policy-note strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #536171;
+}
+
+.ticket-policy-note p {
+  margin: 0 0 6px;
+}
+
+.ticket-policy-note a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ticket-policy-note a:hover {
+  color: var(--blue-deep);
 }
 
 .ticket-reply-form {

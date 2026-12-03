@@ -46,7 +46,8 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
    multiple administrator IDs with commas, then restart the server. Add
    approved question-and-answer entries with a source label. Customers can
    create and reply to support requests at `/support/tickets`; administrators
-   can triage and respond at `/admin/tickets`.
+   can triage and respond at `/admin/tickets`. Return and exchange requests
+   are tracked there for manual review.
 
 5. Start the development server:
 
@@ -72,6 +73,7 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
 - Chat history, including any order status and tracking details returned by Shopify, is saved to PostgreSQL and tied to the signed-in Clerk account. Authorized support agents can view linked chat context. Existing browser-only conversations are associated with the account at sign-in. Add request rate limiting and your organization's privacy and data-retention controls before public production use.
 - FAQ answers are retrieved from enabled PostgreSQL knowledge entries and cited in chat. The assistant does not invent Northstar policies when no approved answer matches.
 - Support requests, customer/agent replies, statuses, and linked chat context are stored in PostgreSQL. Replies are available in the in-app ticket pages; email notifications and external ticketing integrations are not configured.
+- Return and exchange requests capture an order reference and customer explanation for support-agent review. The app does not determine eligibility, approve returns, issue refunds, or modify Shopify orders.
 
 ## Connect Shopify order lookup
 

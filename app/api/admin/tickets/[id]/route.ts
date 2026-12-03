@@ -51,6 +51,8 @@ export async function GET(
          user_id AS "userId",
          conversation_id AS "conversationId",
          subject,
+         request_type AS "requestType",
+         order_name AS "orderName",
          status,
          created_at AS "createdAt",
          updated_at AS "updatedAt"

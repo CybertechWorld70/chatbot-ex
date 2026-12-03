@@ -25,7 +25,8 @@ export async function GET(
   try {
     const pool = getDatabasePool();
     const ticket = await pool.query(
-      `SELECT id, subject, status, created_at AS "createdAt",
+      `SELECT id, subject, request_type AS "requestType",
+              order_name AS "orderName", status, created_at AS "createdAt",
               updated_at AS "updatedAt"
        FROM support_tickets
        WHERE id = $1 AND user_id = $2`,
