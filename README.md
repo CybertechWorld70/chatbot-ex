@@ -42,7 +42,9 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
 4. Sign in, open `/admin/knowledge`, and follow the page instructions to add
    your Clerk user ID to `ADMIN_CLERK_USER_IDS` in `.env.local`. Separate
    multiple administrator IDs with commas, then restart the server. Add
-   approved question-and-answer entries with a source label.
+   approved question-and-answer entries with a source label. Customers can
+   create and reply to support requests at `/support/tickets`; administrators
+   can triage and respond at `/admin/tickets`.
 
 5. Start the development server:
 
@@ -67,3 +69,4 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
 - The assistant has no access to customer records, order systems, product catalogs, or company policies. Connect trusted data sources and define real support policies before using it with customers.
 - Chat history is saved to PostgreSQL and tied to the signed-in Clerk account. Existing browser-only conversations are associated with the account at sign-in. Add request rate limiting and your organization's privacy and data-retention controls before public production use.
 - FAQ answers are retrieved from enabled PostgreSQL knowledge entries and cited in chat. The assistant does not invent Northstar policies when no approved answer matches.
+- Support requests, customer/agent replies, statuses, and linked chat context are stored in PostgreSQL. Replies are available in the in-app ticket pages; email notifications and external ticketing integrations are not configured.

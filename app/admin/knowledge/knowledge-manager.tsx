@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type KnowledgeEntry = {
@@ -162,9 +163,14 @@ export default function KnowledgeManager() {
             chats.
           </p>
         </div>
-        <span className="knowledge-count">
-          {entries.length} {entries.length === 1 ? "entry" : "entries"}
-        </span>
+        <div className="knowledge-header-actions">
+          <Link className="ticket-back-link" href="/admin/tickets">
+            Support inbox
+          </Link>
+          <span className="knowledge-count">
+            {entries.length} {entries.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
       </header>
 
       <div className="knowledge-grid">

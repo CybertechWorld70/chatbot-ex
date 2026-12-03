@@ -287,7 +287,12 @@ export default function Home() {
           <span className="help-label">We&apos;re here to help</span>
           <span className="topbar-divider" aria-hidden="true" />
           {isLoaded && isSignedIn ? (
-            <UserButton />
+            <>
+              <Link className="auth-link" href="/support/tickets">
+                My support
+              </Link>
+              <UserButton />
+            </>
           ) : isLoaded ? (
             <div className="auth-links">
               <Link className="auth-link" href="/sign-in">
@@ -320,11 +325,9 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <span className="more-button" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
+            <Link className="handoff-link" href="/support/tickets">
+              Talk to a person
+            </Link>
           </div>
 
           <div className="conversation">
