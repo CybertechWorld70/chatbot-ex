@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { getDatabasePool } from "@/lib/db";
 import { parseTicketMessage } from "@/lib/tickets";
+import {
+  dispatchTicketEmailNotificationsBestEffort,
+  enqueueTeamTicketEmailNotification,
+} from "@/lib/ticket-email-notifications";
 
 export const runtime = "nodejs";
 
@@ -121,6 +125,7 @@ export async function POST(
         "UPDATE support_tickets SET updated_at = NOW() WHERE id = $1",
         [id],
       );
+      await enqueueTeamTicketEmailNotification(client, id, "customer_reply");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -128,6 +133,7 @@ export async function POST(
     } finally {
       client.release();
     }
+    await dispatchTicketEmailNotificationsBestEffort(pool);
     return Response.json({ success: true }, { status: 201 });
   } catch (error) {
     console.error(

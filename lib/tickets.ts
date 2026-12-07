@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { resolveAccountConversation } from "@/lib/account-conversations";
 import { isKnowledgeAdmin } from "@/lib/knowledge";
+import { enqueueTeamTicketEmailNotification } from "@/lib/ticket-email-notifications";
 
 export type TicketStatus = "open" | "in_progress" | "resolved";
 export type TicketRequestType = "general" | "return" | "exchange";
@@ -128,6 +129,7 @@ export async function createSupportTicket(
        VALUES ($1, $2, 'customer', $3, $4)`,
       [randomUUID(), ticketId, userId, input.message],
     );
+    await enqueueTeamTicketEmailNotification(client, ticketId, "new_ticket");
     await client.query("COMMIT");
     return ticketId;
   } catch (error) {

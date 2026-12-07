@@ -84,7 +84,14 @@ export default function SupportInbox() {
       .then(({ tickets: loaded }) => {
         if (active) {
           setTickets(loaded);
-          if (loaded.length > 0) setSelectedId(loaded[0].id);
+          const requestedTicketId = new URLSearchParams(
+            window.location.search,
+          ).get("ticket");
+          if (requestedTicketId && loaded.some((ticket) => ticket.id === requestedTicketId)) {
+            setSelectedId(requestedTicketId);
+          } else if (loaded.length > 0) {
+            setSelectedId(loaded[0].id);
+          }
         }
       })
       .catch((caught: unknown) => {

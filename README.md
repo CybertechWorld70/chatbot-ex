@@ -72,8 +72,31 @@ A responsive customer-support chat app built with Next.js, React, TypeScript, Cl
 - Shopify order lookup is read-only and matches the order email against a verified email on the signed-in Clerk account. The app does not accept an email address from chat as proof of order ownership.
 - Chat history, including any order status and tracking details returned by Shopify, is saved to PostgreSQL and tied to the signed-in Clerk account. Authorized support agents can view linked chat context. Existing browser-only conversations are associated with the account at sign-in. Add request rate limiting and your organization's privacy and data-retention controls before public production use.
 - FAQ answers are retrieved from enabled PostgreSQL knowledge entries and cited in chat. The assistant does not invent Northstar policies when no approved answer matches.
-- Support requests, customer/agent replies, statuses, and linked chat context are stored in PostgreSQL. Replies are available in the in-app ticket pages; email notifications and external ticketing integrations are not configured.
+- Support requests, customer/agent replies, statuses, and linked chat context are stored in PostgreSQL. Reply and resolution email notifications use a durable PostgreSQL queue and Resend; see [Configure support email](#configure-support-email).
 - Return and exchange requests capture an order reference and customer explanation for support-agent review. The app does not determine eligibility, approve returns, issue refunds, or modify Shopify orders.
+
+## Configure support email
+
+1. Create a [Resend](https://resend.com/) account, verify a sending domain, and create an API key.
+2. Add these server-side values to `.env.local` and your deployment environment:
+
+   ```dotenv
+   RESEND_API_KEY=your_resend_api_key
+   SUPPORT_EMAIL_FROM=Northstar Support <support@your-verified-domain.com>
+   SUPPORT_NOTIFICATION_EMAIL=team@your-domain.com
+   APP_URL=https://your-app-domain.com
+   NOTIFICATION_CRON_SECRET=use-a-long-random-secret
+   ```
+
+   `SUPPORT_EMAIL_FROM` must use a verified Resend domain. The support team
+   receives new-ticket and customer-reply notifications; customers receive
+   agent-reply and resolution notifications at their verified Clerk email.
+   Emails link back to the app and do not include order details or message
+   contents.
+3. Apply the outbox schema with `npm run db:migrate`. Ticket actions attempt
+   delivery immediately. To retry queued emails after provider outages, call
+   `POST /api/cron/notifications` on a schedule (for example, every five
+   minutes), with `Authorization: Bearer <NOTIFICATION_CRON_SECRET>`.
 
 ## Connect Shopify order lookup
 

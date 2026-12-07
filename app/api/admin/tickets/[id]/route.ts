@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { getDatabasePool } from "@/lib/db";
 import { isSupportAgent, isTicketStatus } from "@/lib/tickets";
+import {
+  dispatchTicketEmailNotificationsBestEffort,
+  enqueueTicketEmailNotification,
+} from "@/lib/ticket-email-notifications";
 
 export const runtime = "nodejs";
 
@@ -133,17 +137,41 @@ export async function PATCH(
   }
 
   try {
-    const result = await getDatabasePool().query(
-      `UPDATE support_tickets
-       SET status = $1, updated_at = NOW()
-       WHERE id = $2
-       RETURNING id, status, updated_at AS "updatedAt"`,
-      [status, id],
-    );
-    if (result.rowCount === 0) {
-      return Response.json({ error: "Ticket not found." }, { status: 404 });
+    const pool = getDatabasePool();
+    const client = await pool.connect();
+    let updatedTicket;
+    try {
+      await client.query("BEGIN");
+      const current = await client.query<{ user_id: string; status: string }>(
+        "SELECT user_id, status FROM support_tickets WHERE id = $1 FOR UPDATE",
+        [id],
+      );
+      if (current.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return Response.json({ error: "Ticket not found." }, { status: 404 });
+      }
+      const result = await client.query(
+        `UPDATE support_tickets
+         SET status = $1, updated_at = NOW()
+         WHERE id = $2
+         RETURNING id, status, updated_at AS "updatedAt"`,
+        [status, id],
+      );
+      updatedTicket = result.rows[0];
+      if (status === "resolved" && current.rows[0].status !== "resolved") {
+        await enqueueTicketEmailNotification(client, id, "ticket_resolved", {
+          userId: current.rows[0].user_id,
+        });
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
-    return Response.json({ ticket: result.rows[0] });
+    await dispatchTicketEmailNotificationsBestEffort(pool);
+    return Response.json({ ticket: updatedTicket });
   } catch (error) {
     console.error(
       "Could not update support ticket status:",
@@ -193,8 +221,8 @@ export async function POST(
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const ticket = await client.query<{ status: string }>(
-        "SELECT status FROM support_tickets WHERE id = $1 FOR UPDATE",
+      const ticket = await client.query<{ status: string; user_id: string }>(
+        "SELECT status, user_id FROM support_tickets WHERE id = $1 FOR UPDATE",
         [id],
       );
       if (ticket.rowCount === 0) {
@@ -221,6 +249,9 @@ export async function POST(
          WHERE id = $1`,
         [id],
       );
+      await enqueueTicketEmailNotification(client, id, "agent_reply", {
+        userId: ticket.rows[0].user_id,
+      });
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -228,6 +259,7 @@ export async function POST(
     } finally {
       client.release();
     }
+    await dispatchTicketEmailNotificationsBestEffort(pool);
     return Response.json({ success: true }, { status: 201 });
   } catch (error) {
     console.error(

@@ -81,7 +81,14 @@ export default function SupportTicketHub() {
       .then(({ tickets: loaded }) => {
         if (active) {
           setTickets(loaded);
-          if (loaded.length > 0) setSelectedId(loaded[0].id);
+          const requestedTicketId = new URLSearchParams(
+            window.location.search,
+          ).get("ticket");
+          if (requestedTicketId && loaded.some((ticket) => ticket.id === requestedTicketId)) {
+            setSelectedId(requestedTicketId);
+          } else if (loaded.length > 0) {
+            setSelectedId(loaded[0].id);
+          }
         }
       })
       .catch((caught: unknown) => {
@@ -349,7 +356,7 @@ export default function SupportTicketHub() {
                 </label>
                 <p className="ticket-note">
                   Replies from our team will appear here. Email notifications
-                  aren&apos;t enabled yet.
+                  are sent when enabled.
                 </p>
                 {error && <p className="ticket-error" role="alert">{error}</p>}
                 {notice && <p className="ticket-notice">{notice}</p>}

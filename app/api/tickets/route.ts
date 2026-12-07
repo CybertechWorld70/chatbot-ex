@@ -5,6 +5,7 @@ import {
   parseSupportTicketInput,
 } from "@/lib/tickets";
 import { getDatabasePool } from "@/lib/db";
+import { dispatchTicketEmailNotificationsBestEffort } from "@/lib/ticket-email-notifications";
 
 export const runtime = "nodejs";
 
@@ -63,11 +64,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const ticketId = await createSupportTicket(
-      getDatabasePool(),
-      userId,
-      input,
-    );
+    const pool = getDatabasePool();
+    const ticketId = await createSupportTicket(pool, userId, input);
+    await dispatchTicketEmailNotificationsBestEffort(pool);
     return Response.json({ ticketId }, { status: 201 });
   } catch (error) {
     console.error(
