@@ -32,6 +32,7 @@ const maximumAttempts = 8;
 const notificationBatchSize = 10;
 
 class PermanentDeliveryError extends Error {}
+class ProviderConfigurationError extends Error {}
 
 export async function enqueueTicketEmailNotification(
   client: PoolClient,
@@ -73,6 +74,15 @@ function getEmailConfiguration(): EmailConfiguration | null {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.SUPPORT_EMAIL_FROM?.trim();
   if (!apiKey || !from) return null;
+  const fromAddress = from.match(/<([^<>]+)>/)?.[1] ?? from;
+  if (
+    /[\r\n]/.test(from) ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromAddress)
+  ) {
+    throw new Error(
+      "SUPPORT_EMAIL_FROM must be a valid address, optionally formatted as Name <email@domain>.",
+    );
+  }
 
   let appUrl: URL;
   try {
@@ -189,6 +199,9 @@ async function sendEmail(
   });
   if (!response.ok) {
     const message = `Resend returned HTTP ${response.status}.`;
+    if (response.status === 401 || response.status === 403) {
+      throw new ProviderConfigurationError(message);
+    }
     if (response.status !== 429 && response.status < 500) {
       throw new PermanentDeliveryError(message);
     }
@@ -255,7 +268,9 @@ export async function dispatchTicketEmailNotifications(
       sent += 1;
     } catch (error) {
       const permanentFailure = !isRetryable(error);
-      const exhaustedRetries = notification.attemptCount >= maximumAttempts;
+      const exhaustedRetries =
+        !(error instanceof ProviderConfigurationError) &&
+        notification.attemptCount >= maximumAttempts;
       const status = permanentFailure || exhaustedRetries ? "failed" : "pending";
       const delayMinutes = Math.min(
         1440,
